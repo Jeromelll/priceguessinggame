@@ -405,14 +405,22 @@ async function handleScore(request, env) {
   }
 
   // server-side scoring from the canonical item set (anti-cheat)
+  // Mirrors app.js: base 100 - diffPct, plus green-streak bonus (+10, +20, +30, +40).
   const unit = buildUnit("daily-" + day);
-  let total = 0, greens = 0;
+  let total = 0, greens = 0, streak = 0, bonus = 0;
   for (let i = 0; i < ITEMS_PER_UNIT; i++) {
     const s = scoreItem(guesses[i], unit[i].p);
     total += s;
     const diffPct = Math.abs(guesses[i] - unit[i].p) / unit[i].p * 100;
-    if (diffPct <= 10) greens++;
+    if (diffPct <= 10) {
+      greens++;
+      streak++;
+      if (streak >= 2) bonus += (streak - 1) * 10;
+    } else {
+      streak = 0;
+    }
   }
+  total += bonus;
 
   const db = env.DB;
   await db.prepare(
@@ -456,6 +464,7 @@ async function handleScore(request, env) {
   return json({
     ok: true,
     total,
+    bonus,
     greens,
     rank: (better ? better.n : 0) + 1,
     players,
@@ -624,6 +633,12 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // http -> https 301 on the canonical host
+    if (url.protocol === "http:") {
+      url.protocol = "https:";
+      return Response.redirect(url.toString(), 301);
+    }
 
     // www -> apex 301（需在 Cloudflare 加 www DNS 记录并把 www 路由/自定义域指到本 Worker 才生效）
     if (url.hostname === "www.priceguessinggame.com") {
