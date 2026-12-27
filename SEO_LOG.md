@@ -43,3 +43,12 @@
 - 每日题目确定性（日期种子），`?d=YYYY-MM-DD` 存档模式预留
 - 纯静态零依赖零外部请求（LCP 最优），系统字体栈，无 JS 框架
 - 待办候选：多语言（哥飞防老第 6 步）、auction game 独立内页、每日新主题内容页对冲品类下行（QA2 待办 3）、AdSense（新域名先养原创再申）
+
+
+## 2026-12-27 — v4「赌石箱」Daily Containers 上线
+
+- 首页主视角改为 Daily Containers：每天 3 个确定性密封集装箱（`v4-box|YYYY-MM-DD|i` 种子），线索 = 港口/重量/封条/破损/残缺装箱单；标价 $60–$400；$20 X-ray 揭示件数 + 高价值信号；买后逐件开箱（2–5 件，按价值升序，稀有度 junk/common/valuable/rare/legendary，传说约 2%）；已开 ≥1 件可按确定性 50–70% 折价系数整箱转卖；$500 本金，结算 = 最终本金 / ROI。
+- 规则唯一源 `v4-core.js`（浏览器 ESM 与 Worker 共用），`data.js` ↔ `worker/items.mjs` 411 件物品镜像（新增 163 件，补齐垃圾/普通/值钱/稀有/传说）。
+- 新增 `box_scores` 表 + `POST /api/box/score`（服务端按 actions 重算结算、防作弊）+ `GET /api/box/leaderboard`（每日 ROI 榜 + 历史最佳单日）。OAuth 合并同步 `box_scores`；`/api/evt` 白名单新增 box_inspect/box_buy/box_open/box_cashout/collection_view。
+- 图鉴（rare+legendary，localStorage）、断点续玩、7 天 streak、分享卡 canvas、好友挑战 `?boxchallenge=CAPITAL&d=DATE`、EN/中文切换、音效开关；保留 Price Guess / Higher-Lower 次要模式。
+- SEO：title/description/OG/JSON-LD FAQ、llms.txt、sitemap lastmod、privacy 同步更新；新增 `worker/v4.test.mjs`（种子确定性、结算、转卖边界、镜像一致、Worker 接口）。

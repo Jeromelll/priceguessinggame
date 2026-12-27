@@ -1,7 +1,9 @@
 // Price Guessing Game — edge API + static proxy
 // Routes:
-//   POST /api/score            — submit daily unit score (server-side scoring, anti-cheat)
-//   GET  /api/leaderboard      — today's board + all-time board + community stats
+//   POST /api/score            — submit legacy daily price-guess score (server-side scoring)
+//   GET  /api/leaderboard      — legacy price-guess board + community stats
+//   POST /api/box/score        — submit v4 container-gamble run (server-side settlement, anti-cheat)
+//   GET  /api/box/leaderboard  — v4 daily ROI board + all-time best ROI
 //   GET  /api/health           — liveness
 //   POST /api/auth/google      — verify Google ID token, create session, merge anon scores
 //   GET  /api/auth/me          — current session identity
@@ -16,6 +18,9 @@
 //   No cookies, no IP, no pid/sub/email, no bid amounts, no file contents.
 import { ITEMS } from "./items.mjs";
 import { fetchOAuthProfile } from "./oauth.js";
+import { createGame, START_CAPITAL, INSPECT_FEE } from "../v4-core.js";
+
+const BOX_GAME = createGame(ITEMS);
 
 const EPOCH = { y: 2026, m: 9, d: 4 }; // puzzle #1
 const ITEMS_PER_UNIT = 5;
@@ -117,7 +122,10 @@ function getCookie(request, name) {
 }
 
 // ---------- cookieless analytics (I2B64 pattern) ----------
-const EVENT_NAMES = new Set(["page_view", "game_start", "game_complete", "round_abandon", "share"]);
+const EVENT_NAMES = new Set([
+  "page_view", "game_start", "game_complete", "round_abandon", "share",
+  "box_inspect", "box_buy", "box_open", "box_cashout", "collection_view",
+]);
 const ASSET_EXTS = /\.(css|js|mjs|map|png|jpe?g|gif|svg|webp|avif|ico|txt|xml|json|webmanifest|woff2?)$/i;
 // Public Bing IndexNow key. Body of /418ec399e2124793900f12e9833f600b.txt must stay exactly this value.
 const INDEXNOW_KEY = "418ec399e2124793900f12e9833f600b";
@@ -267,6 +275,11 @@ async function handleAuthGoogle(request, env) {
       `UPDATE scores SET player_id = ?1, name = ?2
        WHERE player_id = ?3
          AND day NOT IN (SELECT day FROM scores WHERE player_id = ?1)`
+    ).bind("g-" + sub, name, anonPid).run();
+    await db.prepare(
+      `UPDATE box_scores SET player_id = ?1, name = ?2
+       WHERE player_id = ?3
+         AND day NOT IN (SELECT day FROM box_scores WHERE player_id = ?1)`
     ).bind("g-" + sub, name, anonPid).run();
   }
 
@@ -505,6 +518,112 @@ async function handleLeaderboard(request, env, url) {
   });
 }
 
+// ---------- v4 Container Gamble: POST /api/box/score ----------
+// The client submits only its action transcript; the server rebuilds the day's
+// containers with the shared deterministic rules (v4-core.js) and settles it.
+async function handleBoxScore(request, env) {
+  const body = await readBody(request);
+  if (!body) return json({ ok: false, error: "bad json" }, 400);
+  const day = String(body.day || "");
+  if (!validDay(day)) return json({ ok: false, error: "bad day" }, 400);
+  if (!Array.isArray(body.actions)) return json({ ok: false, error: "bad actions" }, 400);
+
+  const settled = BOX_GAME.settle(day, body.actions);
+  if (!settled.ok) return json({ ok: false, error: settled.error }, 400);
+  if (settled.boxesBought < 1) return json({ ok: false, error: "no boxes bought" }, 400);
+
+  const user = await sessionUser(request, env);
+  let pid, name;
+  if (user) {
+    pid = "g-" + user.sub;
+    name = user.name;
+  } else {
+    pid = String(body.pid || "");
+    name = cleanName(body.name);
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(pid)) return json({ ok: false, error: "bad pid" }, 400);
+  }
+
+  const db = env.DB;
+  const bestItem = settled.bestFind ? settled.bestFind.n : null;
+  const actionsJson = JSON.stringify(body.actions);
+  await db.prepare(
+    `INSERT INTO box_scores (day, player_id, name, capital, roi_bps, boxes_bought, items_opened, best_item, actions)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+     ON CONFLICT(day, player_id) DO UPDATE SET
+       name = excluded.name, capital = excluded.capital, roi_bps = excluded.roi_bps,
+       boxes_bought = excluded.boxes_bought, items_opened = excluded.items_opened,
+       best_item = excluded.best_item, actions = excluded.actions, updated_at = datetime('now')
+     WHERE excluded.capital > box_scores.capital`
+  ).bind(day, pid, name, settled.capital, settled.roiBps, settled.boxesBought, settled.itemsOpened, bestItem, actionsJson).run();
+
+  // The board keeps a player's best run for the day; rank against what is stored.
+  const stored = await db.prepare(
+    `SELECT capital, roi_bps FROM box_scores WHERE day = ?1 AND player_id = ?2`
+  ).bind(day, pid).first();
+  const finalCapital = stored ? stored.capital : settled.capital;
+  const finalRoiBps = stored ? stored.roi_bps : settled.roiBps;
+
+  const stats = await db.prepare(
+    `SELECT COUNT(*) AS players, AVG(capital) AS avg_capital, AVG(roi_bps) AS avg_roi_bps FROM box_scores WHERE day = ?1`
+  ).bind(day).first();
+  const better = await db.prepare(
+    `SELECT COUNT(*) AS n FROM box_scores WHERE day = ?1 AND capital > ?2`
+  ).bind(day, finalCapital).first();
+
+  return json({
+    ok: true,
+    day,
+    capital: finalCapital,
+    profit: finalCapital - START_CAPITAL,
+    roiBps: finalRoiBps,
+    boxesBought: settled.boxesBought,
+    itemsOpened: settled.itemsOpened,
+    bestFind: settled.bestFind,
+    rank: (better ? better.n : 0) + 1,
+    players: stats ? stats.players : 0,
+    avgCapital: stats && stats.avg_capital != null ? Math.round(stats.avg_capital) : null,
+    avgRoiBps: stats && stats.avg_roi_bps != null ? Math.round(stats.avg_roi_bps) : null,
+  });
+}
+
+// ---------- v4 Container Gamble: GET /api/box/leaderboard?day= ----------
+async function handleBoxLeaderboard(request, env, url) {
+  const day = url.searchParams.get("day") || "";
+  if (!validDay(day)) return json({ ok: false, error: "bad day" }, 400);
+  const db = env.DB;
+
+  const today = await db.prepare(
+    `SELECT player_id, name, capital, roi_bps, boxes_bought, items_opened, best_item FROM box_scores
+     WHERE day = ?1 ORDER BY capital DESC, updated_at ASC LIMIT 20`
+  ).bind(day).all();
+  const stats = await db.prepare(
+    `SELECT COUNT(*) AS players, AVG(capital) AS avg_capital, AVG(roi_bps) AS avg_roi_bps FROM box_scores WHERE day = ?1`
+  ).bind(day).first();
+  const alltime = await db.prepare(
+    `SELECT g.player_id AS player_id, g.name AS name, g.best_capital AS best_capital,
+            g.best_roi_bps AS best_roi_bps, g.best_day AS best_day, c.games AS games
+     FROM (SELECT player_id, name, MAX(capital) AS best_capital, MAX(roi_bps) AS best_roi_bps,
+                  (SELECT day FROM box_scores b2 WHERE b2.player_id = b1.player_id ORDER BY capital DESC LIMIT 1) AS best_day
+           FROM box_scores b1 GROUP BY player_id ORDER BY best_roi_bps DESC LIMIT 20) g
+     JOIN (SELECT player_id, COUNT(*) AS games FROM box_scores GROUP BY player_id) c
+       ON c.player_id = g.player_id
+     ORDER BY g.best_roi_bps DESC LIMIT 20`
+  ).all();
+
+  return json({
+    ok: true,
+    startCapital: START_CAPITAL,
+    inspectFee: INSPECT_FEE,
+    today: {
+      list: today.results || [],
+      players: stats ? stats.players : 0,
+      avgCapital: stats && stats.avg_capital != null ? Math.round(stats.avg_capital) : null,
+      avgRoiBps: stats && stats.avg_roi_bps != null ? Math.round(stats.avg_roi_bps) : null,
+    },
+    alltime: alltime.results || [],
+  });
+}
+
 // ---------- Battle Royale ----------
 function brCurrentRound() { return Math.floor(Date.now() / BR_ROUND_MS); }
 function brRoundStart(round) { return round * BR_ROUND_MS; }
@@ -706,6 +825,16 @@ export default {
 
     if (path === "/api/leaderboard" && request.method === "GET") {
       try { return withCors(request, await handleLeaderboard(request, env, url)); }
+      catch (e) { return json({ ok: false, error: "server error" }, 500); }
+    }
+
+    if (path === "/api/box/score" && request.method === "POST") {
+      try { return withCors(request, await handleBoxScore(request, env)); }
+      catch (e) { return json({ ok: false, error: "server error" }, 500); }
+    }
+
+    if (path === "/api/box/leaderboard" && request.method === "GET") {
+      try { return withCors(request, await handleBoxLeaderboard(request, env, url)); }
       catch (e) { return json({ ok: false, error: "server error" }, 500); }
     }
 

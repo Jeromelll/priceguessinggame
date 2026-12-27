@@ -1,7 +1,7 @@
 # Price Guessing Game
 
-> Price Guessing Game (https://priceguessinggame.com) is a free daily browser game: bid on 5 mystery storage auction finds, see the real prices, build a green streak, compare with players worldwide on the global leaderboard, and share a spoiler-free result card or friend challenge link. New puzzle every day, plus Endless category practice and Higher/Lower mode. No sign-up required.
+> Price Guessing Game (https://priceguessinggame.com) is a free daily browser game built around a "container gamble": every day three sealed shipping containers arrive with clues (origin port, weight, seal, damage, partial manifest) and a fixed buyout price. Start with $500, pay $20 for an X-ray inspection, buy a container, open its 2–5 items one by one (junk / common / valuable / rare / legendary, legendary ~2%), cash out early for a deterministic 50–70% of opened value or open it all. Final capital and ROI rank on the daily global leaderboard; rare finds go into a local collection; share a spoiler-free result card or challenge link. Also includes Price Guess (five-find price challenge + Endless practice) and Higher / Lower. No sign-up required; optional Google/GitHub/X sign-in.
 
 ## Pages
-- [Play](https://priceguessinggame.com/): today's daily challenge, Endless practice, Higher/Lower, leaderboard and FAQ
+- [Play](https://priceguessinggame.com/): daily container gamble, rare-finds collection, Price Guess practice, Higher/Lower, ROI leaderboard and FAQ
 - [Privacy](https://priceguessinggame.com/privacy.html)
