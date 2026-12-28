@@ -52,3 +52,10 @@
 - 新增 `box_scores` 表 + `POST /api/box/score`（服务端按 actions 重算结算、防作弊）+ `GET /api/box/leaderboard`（每日 ROI 榜 + 历史最佳单日）。OAuth 合并同步 `box_scores`；`/api/evt` 白名单新增 box_inspect/box_buy/box_open/box_cashout/collection_view。
 - 图鉴（rare+legendary，localStorage）、断点续玩、7 天 streak、分享卡 canvas、好友挑战 `?boxchallenge=CAPITAL&d=DATE`、EN/中文切换、音效开关；保留 Price Guess / Higher-Lower 次要模式。
 - SEO：title/description/OG/JSON-LD FAQ、llms.txt、sitemap lastmod、privacy 同步更新；新增 `worker/v4.test.mjs`（种子确定性、结算、转卖边界、镜像一致、Worker 接口）。
+
+## 2026-12-28 — v4 首局漏斗与结算修复
+
+- 根因：`v4-core.js` 的 `settle()` 假设玩家按箱子编号顺序游玩。实际页面允许任意顺序买箱，先买 #3（$400）再用收益买 #1 的合法玩法会被按编号重放判为 `action after day ended`；`finishDay()` 因此失败，界面停在未结算状态，`box_scores` 0 条、分享不可达。另：`game_start` 在页面加载即触发，把未交互访问算作开局；开完一箱后必须逐个跳过剩余箱才结算；存档挑战日（`?d=`）不提交分数。
+- 改动：`settle()` 改为按合法性尝试 3 箱游玩顺序（含 X-ray 费用与未及箱结算）；开箱结果卡新增主按钮「Finish day & see results」并自动跳过剩余未处理箱，棋盘已处理至少一箱时显示「Finish day」；存档挑战日也提交 `box_score`，提交失败显示重试提示；`game_start` 改为首次 box 操作触发；买箱按钮文案改为「Buy & open $X」。
+- 测试：`node --test worker/v4.test.mjs worker/indexnow.test.mjs worker/oauth.test.mjs` 16/16 通过；新增乱序结算、未及箱 X-ray、Worker 乱序/存档提交回归用例；本地浏览器跑通进站→买箱→开箱→结算→分享，并验证线上默认 tab 与按钮。
+- 部署：Pages `https://6fe3eadd.priceguessinggame.pages.dev`（app.js/index.html/style.css/v4-core.js 4 文件更新）；Worker `pgp-edge` Version ID `79c03fa5-1692-4ab5-8e8b-4e7c0741808c`；线上回读 `/`、`/app.js`、`/v4-core.js`、`/style.css` 均命中新内容，乱序提交探针返回 `bad pid`（新结算生效，无写入）。

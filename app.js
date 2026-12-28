@@ -522,7 +522,7 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
     ffRarity: $("ff-rarity"), ffEmoji: $("ff-emoji"), ffName: $("ff-name"), ffDesc: $("ff-desc"), ffValue: $("ff-value"),
     boxOpenedList: $("box-opened-list"), boxOpenActions: $("box-open-actions"), boxOpenBtn: $("box-open-btn"),
     boxCashoutBtn: $("box-cashout-btn"), cashoutNote: $("cashout-note"), boxBoxResult: $("box-box-result"),
-    boxBoxResultLine: $("box-box-result-line"), boxContinueBtn: $("box-continue-btn"),
+    boxBoxResultLine: $("box-box-result-line"), boxContinueBtn: $("box-continue-btn"), boxFinishBtn: $("box-finish-btn"), boxBoardFinish: $("box-board-finish"),
     boxResults: $("box-results"), boxResultsKicker: $("box-results-kicker"), boxResultsTitle: $("box-results-title"),
     boxResultsCapital: $("box-results-capital"), boxResultsRoi: $("box-results-roi"), boxResultsSub: $("box-results-sub"),
     boxChallengeResult: $("box-challenge-result"), boxRankLine: $("box-rank-line"), boxShareCanvas: $("box-share-canvas"),
@@ -1616,6 +1616,13 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
     if (!state.box) return;
     writeJSON(BOX_RUN_PREFIX + state.box.dayKey, state.box.st);
   }
+  function markBoxStarted() {
+    var ctx = state.box;
+    if (!ctx || ctx.st.started) return;
+    ctx.st.started = true;
+    saveBoxState();
+    track("game_start", "box", ctx.dayKey);
+  }
   function boxDayEnded() {
     var ctx = state.box;
     if (!ctx) return true;
@@ -1761,7 +1768,7 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
         buyBtn.disabled = true;
         buyBtn.textContent = L("Need ", "差 ") + fmtMoney(box.price - st.capital);
       } else {
-        buyBtn.textContent = L("Buy ", "买下 ") + fmtMoney(box.price);
+        buyBtn.textContent = L("Buy & open ", "买下并开箱 ") + fmtMoney(box.price);
         buyBtn.addEventListener("click", function () { boxBuy(i); });
       }
       actions.appendChild(buyBtn);
@@ -1780,13 +1787,18 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
   function renderBoxBoard() {
     var ctx = state.box;
     if (!ctx) return;
-    if (!ctx.st.done && ctx.st.active === null && boxDayEnded()) { finishDay(); return; }
+    var st = ctx.st;
+    if (!st.done && st.active === null && boxDayEnded()) { finishDay(); return; }
     el.boxBoard.hidden = false;
     el.boxOpen.hidden = true;
     el.boxResults.hidden = true;
     renderBoxHeader();
     el.boxList.innerHTML = "";
     for (var i = 0; i < 3; i++) el.boxList.appendChild(makeBoxCard(i));
+    var anyResolved = false;
+    for (var j = 0; j < 3; j++) if (st.boxes[j].resolved) anyResolved = true;
+    el.boxBoardFinish.hidden = !anyResolved;
+    el.boxBoardFinish.textContent = L("Finish day — skip remaining & see results →", "结束今日 — 跳过剩余并查看结算 →");
   }
 
   function boxInspect(i) {
@@ -1795,6 +1807,7 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
     var st = ctx.st, b = st.boxes[i];
     if (!b || b.bought || b.resolved || b.inspected) return;
     if (st.capital < INSPECT_FEE) return;
+    markBoxStarted();
     st.capital -= INSPECT_FEE;
     b.inspected = true;
     saveBoxState();
@@ -1808,6 +1821,7 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
     var st = ctx.st, box = ctx.plan.boxes[i], b = st.boxes[i];
     if (!b || b.bought || b.resolved) return;
     if (st.capital < box.price) return;
+    markBoxStarted();
     st.capital -= box.price;
     b.bought = true;
     b.opened = 0;
@@ -1824,12 +1838,37 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
     if (!ctx) return;
     var st = ctx.st, b = st.boxes[i];
     if (!b || b.bought || b.resolved) return;
+    markBoxStarted();
     b.resolved = true;
     b.skipped = true;
     b.proceeds = 0;
     saveBoxState();
     if (boxDayEnded()) finishDay();
     else renderBoxBoard();
+  }
+
+  function boxFinishDay() {
+    var ctx = state.box;
+    if (!ctx) return;
+    var st = ctx.st;
+    if (st.done) { renderBoxResults(); return; }
+    if (st.active !== null) {
+      var active = st.boxes[st.active];
+      if (!active || !active.bought || !active.resolved) return;
+    }
+    for (var i = 0; i < 3; i++) {
+      if (st.boxes[i].bought && !st.boxes[i].resolved) return;
+    }
+    for (var j = 0; j < 3; j++) {
+      var b = st.boxes[j];
+      if (!b.bought && !b.resolved) {
+        b.resolved = true;
+        b.skipped = true;
+        b.proceeds = 0;
+      }
+    }
+    saveBoxState();
+    finishDay();
   }
 
   function setFlipFront(it) {
@@ -1875,6 +1914,8 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
     var ctx = state.box;
     if (!ctx || ctx.st.active === null) { renderBoxBoard(); return; }
     var st = ctx.st, i = st.active, box = ctx.plan.boxes[i], b = st.boxes[i];
+    if (!b || !b.bought) { st.active = null; renderBoxBoard(); return; }
+    if (!b.resolved && b.opened >= box.items.length) { resolveActiveBox("opened"); return; }
     el.boxBoard.hidden = true;
     el.boxResults.hidden = true;
     el.boxOpen.hidden = false;
@@ -1914,9 +1955,20 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
             "开完 " + n + " 件，总值 " + fmtMoney(b.proceeds) + " · 成本 " + fmtMoney(box.price) + " · " + (pl >= 0 ? "+" : "") + fmtMoney(pl));
       el.boxBoxResultLine.textContent = line;
       el.boxBoxResultLine.className = "bbr-line " + (pl >= 0 ? "is-up" : "is-down");
-      el.boxContinueBtn.textContent = boxDayEnded()
-        ? L("See day results →", "查看当日结算 →")
-        : L("Continue to remaining containers →", "继续看剩余集装箱 →");
+      var remaining = 0;
+      for (var r = 0; r < 3; r++) if (r !== i && !st.boxes[r].resolved) remaining++;
+      if (remaining > 0 && !boxDayEnded()) {
+        el.boxFinishBtn.hidden = false;
+        el.boxFinishBtn.textContent = L("Finish day & see results →", "结束今日并查看结算 →");
+        el.boxContinueBtn.hidden = false;
+        el.boxContinueBtn.className = "btn btn-ghost btn-wide";
+        el.boxContinueBtn.textContent = L("Keep opening remaining containers →", "继续开剩余集装箱 →");
+      } else {
+        el.boxFinishBtn.hidden = true;
+        el.boxContinueBtn.hidden = false;
+        el.boxContinueBtn.className = "btn btn-primary btn-wide";
+        el.boxContinueBtn.textContent = L("See day results →", "查看当日结算 →");
+      }
     } else {
       el.boxOpenActions.hidden = false;
       el.boxBoxResult.hidden = true;
@@ -2013,17 +2065,15 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
     st.capital = res.capital;
     st.active = null;
     saveBoxState();
-    if (ctx.isToday) {
-      recordBoxStats(ctx, res);
-      track("game_complete", "box", String(res.roiBps));
-    }
+    if (ctx.isToday) recordBoxStats(ctx, res);
+    track("game_complete", "box", String(res.roiBps));
     renderBoxResults();
-    if (ctx.isToday) submitBoxScore(res, actions);
+    if (res.boxesBought > 0) submitBoxScore(res, actions);
   }
 
   function submitBoxScore(res, actions) {
     var ctx = state.box;
-    if (!ctx || !ctx.isToday) return;
+    if (!ctx) return;
     el.boxRankLine.hidden = false;
     el.boxRankLine.textContent = L("Ranking your haul against the world…", "正在把今日战绩送上排行榜…");
     fetch(apiBase() + "/api/box/score", fetchOpts({
@@ -2032,14 +2082,20 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
       body: JSON.stringify({ day: ctx.dayKey, pid: pidGet(), name: nameGet(), actions: actions })
     })).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.ok) {
-        el.boxRankLine.hidden = true;
+        el.boxRankLine.hidden = false;
+        el.boxRankLine.textContent = L("Score not submitted — reload to retry.", "成绩未提交，刷新页面可重试。");
         return;
       }
       var pct = d.players ? Math.round((d.rank - 1) / d.players * 100) : 0;
-      var line = L(
-        "🏆 Rank #" + d.rank + " of " + d.players + " player" + (d.players === 1 ? "" : "s") + " today",
-        "🏆 今日第 " + d.rank + " 名 / 共 " + d.players + " 人"
-      );
+      var line = ctx.isToday
+        ? L(
+            "🏆 Rank #" + d.rank + " of " + d.players + " player" + (d.players === 1 ? "" : "s") + " today",
+            "🏆 今日第 " + d.rank + " 名 / 共 " + d.players + " 人"
+          )
+        : L(
+            "🏆 Rank #" + d.rank + " of " + d.players + " player" + (d.players === 1 ? "" : "s") + " that day",
+            "🏆 当日第 " + d.rank + " 名 / 共 " + d.players + " 人"
+          );
       if (d.players > 1) {
         var topPct = Math.max(1, pct + (pct === 0 ? 0 : 1));
         line += L(" — top " + topPct + "%", " — 前 " + topPct + "%");
@@ -2050,7 +2106,10 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
       el.boxRankLine.textContent = line;
       loadLeaderboard();
     }).catch(function () {
-      if (state.box === ctx) el.boxRankLine.hidden = true;
+      if (state.box === ctx) {
+        el.boxRankLine.hidden = false;
+        el.boxRankLine.textContent = L("Score not submitted — reload to retry.", "成绩未提交，刷新页面可重试。");
+      }
     });
   }
 
@@ -2095,14 +2154,9 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
         saveBoxState();
       } else {
         renderBoxResults();
-        if (isToday) submitBoxScore(st.result, boxActionsFromState(st));
+        if (st.result.boxesBought > 0) submitBoxScore(st.result, boxActionsFromState(st));
         return;
       }
-    }
-    if (!st.started) {
-      st.started = true;
-      saveBoxState();
-      track("game_start", "box", dayKey);
     }
     if (st.active !== null) { renderBoxOpening(); return; }
     if (boxDayEnded()) { finishDay(); return; }
@@ -2632,6 +2686,8 @@ import { createGame, START_CAPITAL, INSPECT_FEE, RARITIES, RARITY_META } from "/
     el.boxOpenBtn.addEventListener("click", boxOpenNext);
     el.boxCashoutBtn.addEventListener("click", function () { resolveActiveBox("cashout"); });
     el.boxContinueBtn.addEventListener("click", boxContinue);
+    el.boxFinishBtn.addEventListener("click", boxFinishDay);
+    el.boxBoardFinish.addEventListener("click", boxFinishDay);
     el.boxShareBtn.addEventListener("click", boxShare);
     el.boxChallengeBtn.addEventListener("click", boxShareChallenge);
     el.boxDownloadBtn.addEventListener("click", boxDownloadCard);

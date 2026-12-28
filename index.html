@@ -158,6 +158,7 @@
       <div id="box-board">
         <p class="box-intro" data-zh="每个箱子的线索都在这里：先判断值不值得买，拿不准就花 $20 过 X 光。买下后逐件开箱，开出稀有物会进图鉴。">Every container shows its clues and a fixed buyout price. Pay <strong>$20</strong> for an X-ray if you are unsure, then buy it, open it item by item, and cash out early if you like what you see.</p>
         <div class="box-grid" id="box-list"></div>
+        <button id="box-board-finish" class="btn btn-ghost btn-wide box-board-finish" type="button" hidden>Finish day →</button>
       </div>
 
       <!-- Opening view -->
@@ -203,7 +204,10 @@
 
         <div class="box-box-result" id="box-box-result" hidden>
           <div class="bbr-line" id="box-box-result-line"></div>
-          <button id="box-continue-btn" class="btn btn-primary btn-wide" type="button">Continue →</button>
+          <div class="box-result-actions">
+            <button id="box-finish-btn" class="btn btn-primary btn-wide" type="button" hidden>Finish day &amp; see results →</button>
+            <button id="box-continue-btn" class="btn btn-primary btn-wide" type="button">Continue →</button>
+          </div>
         </div>
       </article>
 

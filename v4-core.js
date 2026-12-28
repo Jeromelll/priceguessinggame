@@ -320,72 +320,98 @@ export function createGame(items) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day || "")) return { ok: false, error: "bad day" };
     if (!Array.isArray(actions) || actions.length !== BOXES_PER_DAY) return { ok: false, error: "bad actions" };
     const plan = getDay(day);
-    let capital = START_CAPITAL;
-    let processed = 0, bought = 0, inspected = 0, itemsOpened = 0, spent = 0, proceeds = 0, legendaryCount = 0;
-    let bestFind = null;
-    const timeline = [];
+    const parsed = [];
+    let inspected = 0;
 
     for (let i = 0; i < BOXES_PER_DAY; i++) {
-      const box = plan.boxes[i];
-      let minRemaining = Infinity;
-      for (let j = i; j < BOXES_PER_DAY; j++) minRemaining = Math.min(minRemaining, plan.boxes[j].price);
-      if (capital < minRemaining) break; // can't afford any remaining container → day over
-
       const a = actions[i];
       if (!a || typeof a !== "object") return { ok: false, error: "missing action " + i };
       const inspect = a.inspect === true;
       const buy = a.buy === true;
       const cashout = a.cashout === true;
       const opens = a.opens;
-
-      if (!inspect && !buy && (opens !== 0 || cashout)) return { ok: false, error: "bad skip action " + i };
-
-      if (inspect) {
-        if (capital < INSPECT_FEE) return { ok: false, error: "cannot afford inspection " + i };
-        capital -= INSPECT_FEE;
-        spent += INSPECT_FEE;
-        inspected++;
-      }
-
-      if (buy) {
-        if (capital < box.price) return { ok: false, error: "cannot afford box " + i };
-        capital -= box.price;
-        spent += box.price;
-        bought++;
-        const n = box.items.length;
+      if (inspect) inspected++;
+      if (!buy) {
+        if (opens !== 0 || cashout) return { ok: false, error: "bad skip action " + i };
+      } else {
+        const n = plan.boxes[i].items.length;
         if (!Number.isInteger(opens) || opens < 1 || opens > n) return { ok: false, error: "bad opens " + i };
-        let gained;
         if (cashout) {
           if (opens >= n) return { ok: false, error: "cannot cash out after all opened " + i };
-          gained = resaleQuote(box, opens);
-          timeline.push({ box: i, action: "cashout", opens, paid: box.price, gained });
-        } else {
-          if (opens !== n) return { ok: false, error: "must open all or cash out " + i };
-          gained = box.totalValue;
-          timeline.push({ box: i, action: "opened", opens, paid: box.price, gained });
+        } else if (opens !== n) {
+          return { ok: false, error: "must open all or cash out " + i };
         }
-        capital += gained;
+      }
+      parsed.push({ inspect, buy, cashout, opens });
+    }
+
+    // The transcript is indexed by container, not by play order: a player can
+    // inspect/buy/skip any container in any order. Settlement is additive in
+    // cash (fees − prices + proceeds), so find a chronological order in which
+    // every buy was actually affordable. Prefer index order, then the other five.
+    const PERMS = [
+      [0, 1, 2], [0, 2, 1], [1, 0, 2],
+      [1, 2, 0], [2, 0, 1], [2, 1, 0],
+    ];
+    const totalFees = inspected * INSPECT_FEE;
+    let chosen = null;
+    for (const perm of PERMS) {
+      let capital = START_CAPITAL;
+      let processed = 0;
+      let ok = true;
+      for (let p = 0; p < BOXES_PER_DAY; p++) {
+        let minRemaining = Infinity;
+        for (let q = p; q < BOXES_PER_DAY; q++) {
+          minRemaining = Math.min(minRemaining, plan.boxes[perm[q]].price);
+        }
+        if (capital < minRemaining) {
+          // Can't afford any remaining container → the day is over here.
+          for (let q = p; q < BOXES_PER_DAY; q++) {
+            if (parsed[perm[q]].buy) { ok = false; break; }
+          }
+          break;
+        }
+        const idx = perm[p];
+        const box = plan.boxes[idx];
+        const a = parsed[idx];
+        if (a.buy) {
+          if (capital < box.price) { ok = false; break; }
+          capital -= box.price;
+          capital += a.cashout ? resaleQuote(box, a.opens) : box.totalValue;
+        }
+        processed++;
+      }
+      if (ok && capital - totalFees >= 0) {
+        chosen = { processed, capital: capital - totalFees };
+        break;
+      }
+    }
+    if (!chosen) return { ok: false, error: "actions cannot be settled in any play order" };
+
+    let bought = 0, itemsOpened = 0, spent = totalFees, proceeds = 0, legendaryCount = 0;
+    let bestFind = null;
+    const timeline = [];
+    for (let i = 0; i < BOXES_PER_DAY; i++) {
+      const box = plan.boxes[i];
+      const a = parsed[i];
+      if (a.buy) {
+        const gained = a.cashout ? resaleQuote(box, a.opens) : box.totalValue;
+        bought++;
+        spent += box.price;
         proceeds += gained;
-        itemsOpened += opens;
-        for (let k = 0; k < opens; k++) {
+        itemsOpened += a.opens;
+        timeline.push({ box: i, action: a.cashout ? "cashout" : "opened", opens: a.opens, paid: box.price, gained });
+        for (let k = 0; k < a.opens; k++) {
           const it = box.items[k];
           if (it.r === "legendary") legendaryCount++;
           if (!bestFind || it.p > bestFind.p) bestFind = { n: it.n, p: it.p, r: it.r, e: it.e, d: it.d };
         }
       } else {
-        timeline.push({ box: i, action: inspect ? "inspected_skip" : "skipped", paid: inspect ? INSPECT_FEE : 0, gained: 0 });
-      }
-      processed++;
-    }
-
-    // No actions may be recorded for containers the player never reached.
-    for (let i = processed; i < BOXES_PER_DAY; i++) {
-      const a = actions[i];
-      if (a && (a.inspect === true || a.buy === true || a.opens || a.cashout === true)) {
-        return { ok: false, error: "action after day ended " + i };
+        timeline.push({ box: i, action: a.inspect ? "inspected_skip" : "skipped", paid: a.inspect ? INSPECT_FEE : 0, gained: 0 });
       }
     }
 
+    const capital = chosen.capital;
     const profit = capital - START_CAPITAL;
     return {
       ok: true,
@@ -394,7 +420,7 @@ export function createGame(items) {
       profit,
       roiBps: profit * 20, // (capital-500)/500*10000 = profit*20
       roiPct: profit / 5,
-      boxesProcessed: processed,
+      boxesProcessed: chosen.processed,
       boxesBought: bought,
       boxesInspected: inspected,
       itemsOpened,

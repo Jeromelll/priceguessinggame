@@ -215,6 +215,11 @@ test("settlement rejects invalid or unaffordable action transcripts", () => {
   a[0] = { inspect: false, buy: false, opens: 1, cashout: false };
   assert.equal(game.settle(DAY, a).ok, false);
 
+  // inspected skip must not smuggle opens/cashout
+  a = game.emptyActions();
+  a[0] = { inspect: true, buy: false, opens: 1, cashout: false };
+  assert.equal(game.settle(DAY, a).ok, false);
+
   // unaffordable box (inspect fee drains a cheap day's bankroll): craft by buying boxes until broke
   a = game.emptyActions();
   let cap = START_CAPITAL;
@@ -245,6 +250,61 @@ test("settlement rejects invalid or unaffordable action transcripts", () => {
   assert.equal(game.settle("not-a-day", game.emptyActions()).ok, false);
   assert.equal(game.settle(DAY, []).ok, false);
   assert.equal(game.settle(DAY, null).ok, false);
+});
+
+test("settlement accepts containers played in any order and inspections on unreached boxes", () => {
+  // 2026-12-28: buying box #3 ($400, pays $1,125) first funds box #1 ($170);
+  // an index-order replay would go broke before box #3 and reject the run.
+  const actions = game.emptyActions();
+  actions[0] = { inspect: false, buy: true, opens: 2, cashout: false };
+  actions[2] = { inspect: false, buy: true, opens: 5, cashout: false };
+  const res = game.settle("2026-12-28", actions);
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.capital, 1071);
+  assert.equal(res.boxesBought, 2);
+  assert.equal(res.itemsOpened, 7);
+  assert.equal(res.timeline[0].action, "opened");
+  assert.equal(res.timeline[1].action, "skipped");
+  assert.equal(res.timeline[2].action, "opened");
+
+  // 2026-01-02: inspecting box #3 then buying box #1 leaves too little for
+  // any remaining box; the $20 X-ray fee still settles and the skip is valid.
+  const actions2 = game.emptyActions();
+  actions2[0] = { inspect: false, buy: true, opens: 2, cashout: false };
+  actions2[2] = { inspect: true, buy: false, opens: 0, cashout: false };
+  const res2 = game.settle("2026-01-02", actions2);
+  assert.equal(res2.ok, true, res2.error);
+  assert.equal(res2.capital, 242);
+  assert.equal(res2.boxesInspected, 1);
+  assert.equal(res2.totalSpent, 340);
+  assert.equal(res2.timeline[2].action, "inspected_skip");
+});
+
+test("worker /api/box/score accepts out-of-order runs and archived challenge days", async () => {
+  const db = await d1();
+  const env = { DB: db };
+  const actions = game.emptyActions();
+  actions[0] = { inspect: false, buy: true, opens: 2, cashout: false };
+  actions[2] = { inspect: false, buy: true, opens: 5, cashout: false };
+  const res = await worker.fetch(jsonRequest("/api/box/score", {
+    day: "2026-12-28", pid: "order-test-0001", name: "Out of Order", actions,
+  }), env, { waitUntil() {} });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.capital, 1071);
+
+  const archiveActions = game.emptyActions();
+  archiveActions[0] = { inspect: false, buy: true, opens: 2, cashout: false };
+  archiveActions[2] = { inspect: true, buy: false, opens: 0, cashout: false };
+  const archived = await worker.fetch(jsonRequest("/api/box/score", {
+    day: "2026-12-27", pid: "archive-test-0001", name: "Archive Player", actions: archiveActions,
+  }), env, { waitUntil() {} });
+  assert.equal(archived.status, 200);
+  const archiveBody = await archived.json();
+  assert.equal(archiveBody.ok, true);
+  assert.equal(archiveBody.capital, 425);
+  db.sqlite.close();
 });
 
 test("worker /api/box/score settles the same rules server-side and ranks the daily board", async () => {
