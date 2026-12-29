@@ -378,9 +378,26 @@ body {
 .lb-pts { flex-shrink: 0; font-weight: 800; color: var(--accent-dark); }
 .lb-empty { color: var(--muted); justify-content: center; }
 
+/* ---------- Answer content ---------- */
+.direct-answer { max-width: 40em; margin: 8px auto 0; font-size: 0.96rem; color: var(--ink); }
+.direct-answer p { margin: 0; }
+.direct-answer a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
+.last-updated { margin: 8px 0 0; font-size: 0.78rem; color: var(--muted); }
+.last-updated time { font-variant-numeric: tabular-nums; }
+.section-lede { margin: 0 0 12px; color: var(--muted); font-size: 0.94rem; }
+.table-scroll { overflow-x: auto; margin: 0 -4px 8px; padding: 0 4px; -webkit-overflow-scrolling: touch; }
+.compare-table { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font-size: 0.86rem; text-align: left; }
+.compare-table thead th { background: var(--bg-2); color: var(--ink); font-weight: 700; font-size: 0.78rem; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.compare-table tbody th { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; font-weight: 700; color: var(--accent-dark); white-space: nowrap; }
+.compare-table tbody td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink); }
+.compare-table tbody tr:last-child th, .compare-table tbody tr:last-child td { border-bottom: none; }
+.table-note { margin: 8px 0 0; color: var(--muted); font-size: 0.82rem; }
+.table-note a, .section p a { color: var(--accent-dark); }
+
 /* ---------- Content sections ---------- */
 .section { padding: 34px 16px 10px; }
 .section h2 { font-family: var(--serif); font-size: 1.5rem; letter-spacing: -0.015em; margin: 0 0 12px; }
+.section h3 { font-family: var(--serif); font-size: 1.15rem; letter-spacing: -0.01em; margin: 18px 0 8px; }
 .howto { padding-left: 20px; margin: 0 0 12px; }
 .howto li { margin-bottom: 9px; }
 .howto-note { color: var(--muted); font-size: 0.93rem; }

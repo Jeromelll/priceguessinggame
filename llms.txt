@@ -1,7 +1,14 @@
 # Price Guessing Game
 
-> Price Guessing Game (https://priceguessinggame.com) is a free daily browser game built around a "container gamble": every day three sealed shipping containers arrive with clues (origin port, weight, seal, damage, partial manifest) and a fixed buyout price. Start with $500, pay $20 for an X-ray inspection, buy a container, open its 2–5 items one by one (junk / common / valuable / rare / legendary, legendary ~2%), cash out early for a deterministic 50–70% of opened value or open it all. Final capital and ROI rank on the daily global leaderboard; rare finds go into a local collection; share a spoiler-free result card or challenge link. Also includes Price Guess (five-find price challenge + Endless practice) and Higher / Lower. No sign-up required; optional Google/GitHub/X sign-in.
+> Price Guessing Game (https://priceguessinggame.com) is a free browser price guessing game and guess the price game you can play online with no download and no sign-up. It has three modes: Price Guess (5 mystery items per round, up to 600 points, plus Endless practice), Higher / Lower (one item, 6 guesses to land within 5% of the real price), and Daily Containers (3 sealed shipping containers a day, $500 bankroll, $20 X-ray, 2–5 items per box, cash out 50–70% of opened value after the first item, legendary about 2% of draws, 411-item bank). Optional Google/GitHub/X sign-in only syncs your bidder name and scores.
+>
+> Last updated: 2026-12-29
 
-## Pages
-- [Play](https://priceguessinggame.com/): daily container gamble, rare-finds collection, Price Guess practice, Higher/Lower, ROI leaderboard and FAQ
+## Core pages and answers
+- [Play the game](https://priceguessinggame.com/): all three modes in the browser, no sign-up
+- [What are the three game modes?](https://priceguessinggame.com/#modes): comparison table of what you guess, round length, login and rules
+- [What is Price Guess mode?](https://priceguessinggame.com/#price-guess): 5-step how-to and scoring out of 600
+- [How do you play the Price Guessing Game?](https://priceguessinggame.com/#how-to-play): Daily Containers rules, $500 bankroll, $20 X-ray, 50–70% cash-out
+- [Where do the prices come from?](https://priceguessinggame.com/#prices): estimation method, 411-item bank and update date
+- [FAQ](https://priceguessinggame.com/#faq): free play, no sign-up, scoring, item bank, daily puzzle
 - [Privacy](https://priceguessinggame.com/privacy.html)
