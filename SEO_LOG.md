@@ -59,3 +59,13 @@
 - 改动：`settle()` 改为按合法性尝试 3 箱游玩顺序（含 X-ray 费用与未及箱结算）；开箱结果卡新增主按钮「Finish day & see results」并自动跳过剩余未处理箱，棋盘已处理至少一箱时显示「Finish day」；存档挑战日也提交 `box_score`，提交失败显示重试提示；`game_start` 改为首次 box 操作触发；买箱按钮文案改为「Buy & open $X」。
 - 测试：`node --test worker/v4.test.mjs worker/indexnow.test.mjs worker/oauth.test.mjs` 16/16 通过；新增乱序结算、未及箱 X-ray、Worker 乱序/存档提交回归用例；本地浏览器跑通进站→买箱→开箱→结算→分享，并验证线上默认 tab 与按钮。
 - 部署：Pages `https://6fe3eadd.priceguessinggame.pages.dev`（app.js/index.html/style.css/v4-core.js 4 文件更新）；Worker `pgp-edge` Version ID `79c03fa5-1692-4ab5-8e8b-4e7c0741808c`；线上回读 `/`、`/app.js`、`/v4-core.js`、`/style.css` 均命中新内容，乱序提交探针返回 `bad pid`（新结算生效，无写入）。
+
+## 2026-12-29 — GEO 首页改写（ChatGPT 自然提问直答）
+
+- 目标问题：「What is a free price guessing game I can play online without signing up?」「Is there a game where you guess the price of things?」
+- 首页改动：H1 改问题式「What Is the Price Guessing Game?」；H1 下、游戏 UI 前加静态直答 2 句（free browser price guessing game / guess the price game、三模式与关键数字、免下载免注册），禁用 JS 可读；Title/Description/OG/Twitter 同步问题导向并保留 price guessing game / guess the price game / Daily Containers 语义。
+- 新增：三模式对比表（Price Guess / Higher-Lower / Daily Containers：猜什么、每局时长、登录、规则）与 411 件 item bank、3 箱/天、$500、$20 X-ray、2–5 件/箱、cash out 50–70%、legendary 约 2%、Price Guess 5 件/局、Higher/Lower 6 次猜进 5% 等可核对数字；Price Guess 5 步小节；Where Do the Prices Come From 估算口径/来源/日期；可见 Last updated: 2026-12-29；H2 全部改问题式；FAQ 14 问与 FAQPage JSON-LD 对齐；新增 HowTo JSON-LD（Price Guess 5 步），保留 WebApplication JSON-LD；claim 旁 inline citation 指向 /data.js、/v4-core.js 与文内区块。
+- 爬虫与索引：robots.txt 显式 Allow GPTBot / OAI-SearchBot / ChatGPT-User / ClaudeBot / PerplexityBot / Googlebot / Google-Extended / CCBot；llms.txt 更新三模式核心数字与 #modes / #price-guess / #how-to-play / #prices / #faq 核心页；sitemap lastmod 改 2026-12-29。
+- 样式：style.css 增加 direct-answer / last-updated / 可横向滚动对比表样式，390px 下页面不溢出（表格在容器内横滚）。
+- 验证：`node --test worker/v4.test.mjs worker/indexnow.test.mjs worker/oauth.test.mjs` 16/16 通过；JSON-LD 3 块解析通过、FAQ 14 问与可见 FAQ 一致；本地与线上无头 390×844 / 1440×900 实玩 Daily Containers（买箱→开箱→cash out→结算）、Price Guess、Higher/Lower，console error 0、无横向溢出；线上回读新首句/对比表/3 个 JSON-LD/robots/llms/Last updated 均命中。
+- 部署：Cloudflare Pages Production `https://63305cd8.priceguessinggame.pages.dev`（自定义域 https://priceguessinggame.com/ 回读新内容），commit `49a43aa`（分支 Jeromelll/geo-priceguessinggame）；Worker 无改动未重部署。
